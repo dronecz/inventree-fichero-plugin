@@ -468,6 +468,31 @@ class TestFicheroD11Driver:
         
         assert serializer.__class__.__name__ == 'PrintingOptionsSerializer'
 
+    @pytest.mark.parametrize("item_count", [0, 2])
+    @pytest.mark.parametrize("as_queryset", [False, True])
+    def test_batch_print_accepts_lists_and_querysets(self, item_count, as_queryset):
+        from django.db.models import QuerySet
+        from inventree_fichero_plugin.driver import FicheroD11Driver
+
+        driver = FicheroD11Driver()
+        driver.print_label = MagicMock()
+        machine, label = MagicMock(), MagicMock()
+        items = [MagicMock() for _ in range(item_count)]
+        if as_queryset:
+            batch = MagicMock(spec=QuerySet)
+            batch.__len__.return_value = len(items)
+            batch.__iter__.return_value = iter(items)
+        else:
+            batch = items
+        driver.print_labels(machine, label, batch, printing_options={"copies": 1})
+        assert [call.args for call in driver.print_label.call_args_list] == [
+            (machine, label, item) for item in items
+        ]
+        assert all(
+            call.kwargs == {"printing_options": {"copies": 1}}
+            for call in driver.print_label.call_args_list
+        )
+
     @pytest.mark.asyncio
     async def test_print_sequence_repeats_per_copy(self, monkeypatch):
         from inventree_fichero_plugin.driver import FicheroD11Driver

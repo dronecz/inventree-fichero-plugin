@@ -33,7 +33,8 @@ reconnecting; it refuses to remove paired, bonded, trusted, connected or
 unknown entries. Saved properties of that device may be lost when its entry is
 removed. If an LE connection times out before BlueZ replies, it may still
 complete after cleanup; check the device's connection state if that happens.
-This workaround has not yet been verified on the Raspberry Pi.
+The LE fallback and a status query have been verified on a Raspberry Pi with
+BlueZ 5.66; InvenTree label printing has not yet been verified.
 
 ## Installation from GitHub
 

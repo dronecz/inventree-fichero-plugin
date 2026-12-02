@@ -7,9 +7,10 @@ Main driver class implementing the LabelPrinterBaseDriver interface.
 import asyncio
 import logging
 import re
-from typing import Optional
+from typing import Optional, Union
 
 from django.db import models
+from django.db.models import QuerySet
 from rest_framework import serializers
 
 from machine.machine_types.label_printer import LabelPrinterBaseDriver
@@ -148,7 +149,7 @@ class FicheroD11Driver(LabelPrinterBaseDriver):
         self,
         machine: 'LabelPrinterMachine',
         label: 'LabelTemplate',
-        items: 'QuerySet[models.Model]',
+        items: 'Union[QuerySet[models.Model], list[models.Model]]',
         **kwargs,
     ) -> Optional['JsonResponse']:
         """
@@ -160,11 +161,11 @@ class FicheroD11Driver(LabelPrinterBaseDriver):
         Args:
             machine: The LabelPrinterMachine instance
             label: LabelTemplate object
-            items: QuerySet of items to print
+            items: List or queryset of items to print
             **kwargs: Additional options
         """
         
-        item_count = items.count()
+        item_count = len(items)
         logger.info(f"Batch print job started: {item_count} items")
         
         for idx, item in enumerate(items, 1):
