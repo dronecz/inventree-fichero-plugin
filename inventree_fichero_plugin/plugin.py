@@ -31,7 +31,7 @@ class FicheroD11Plugin(MachineDriverMixin, InvenTreePlugin):
     TITLE = 'Fichero D11 Bluetooth Label Printer'
     DESCRIPTION = 'Print inventory labels directly to Fichero D11s thermal printer over Bluetooth'
     
-    VERSION = '1.0.1'
+    VERSION = '1.0.2'
     AUTHOR = 'InvenTree Community'
     
     # Minimum InvenTree version required

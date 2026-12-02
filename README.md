@@ -18,11 +18,28 @@ it for production labels until the complete integration has been tested.
 
 Only BLE is implemented; classic Bluetooth SPP is not supported.
 
+### BlueZ LE fallback
+
+Some older BlueZ versions can attempt a classic Bluetooth connection and fail
+with `br-connection-profile-unavailable`. On Linux, this specific error triggers
+an experimental LE-only retry. It requires BlueZ's experimental D-Bus API
+(`Experimental = true` in the host's `/etc/bluetooth/main.conf` under
+`[General]`) and permission for the worker to use it. Restarting Bluetooth
+disconnects other Bluetooth devices.
+
+The retry uses the adapter and address type from an LE scan. It may remove the
+printer's unpaired, untrusted, disconnected BlueZ device entry before
+reconnecting; it refuses to remove paired, bonded, trusted, connected or
+unknown entries. Saved properties of that device may be lost when its entry is
+removed. If an LE connection times out before BlueZ replies, it may still
+complete after cleanup; check the device's connection state if that happens.
+This workaround has not yet been verified on the Raspberry Pi.
+
 ## Installation from GitHub
 
 After committing and pushing the desired version, use InvenTree's plugin
 installer with package name `inventree-fichero-plugin` and repository path
-`https://github.com/dronecz/inventree-fichero-plugin`. Alternatively, add the
+`git+https://github.com/dronecz/inventree-fichero-plugin.git`. Alternatively, add the
 following to the InvenTree plugin installation file:
 
 ```text

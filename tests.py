@@ -5,9 +5,12 @@ Run with: pytest tests/ -v
 """
 
 import asyncio
+import importlib
 import logging
+import sys
 from importlib.metadata import distribution
 from io import BytesIO
+from types import ModuleType, SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -116,6 +119,183 @@ class TestBluetoothHandler:
         assert not await handler.disable_printer()
         handler.send_command.return_value = b"\xaa"
         assert await handler.disable_printer()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "platform,error_name,details,should_retry",
+        [
+            ("linux", "org.bluez.Error.NotAvailable", "br-connection-profile-unavailable", True),
+            ("win32", "org.bluez.Error.NotAvailable", "br-connection-profile-unavailable", False),
+            ("linux", "org.bluez.Error.Failed", "br-connection-profile-unavailable", False),
+            ("linux", "org.bluez.Error.NotAvailable", "other", False),
+        ],
+    )
+    async def test_only_specific_linux_connection_error_retries(
+        self, monkeypatch, platform, error_name, details, should_retry
+    ):
+        from bleak.exc import BleakDBusError
+        from inventree_fichero_plugin import bluetooth_handler
+
+        initial = MagicMock(is_connected=False)
+        initial.connect = AsyncMock(side_effect=BleakDBusError(error_name, [details]))
+        recovered = MagicMock(is_connected=True)
+        recovered.start_notify = AsyncMock()
+        retry = AsyncMock(return_value=recovered)
+        fallback = ModuleType("inventree_fichero_plugin.bluez_fallback")
+        fallback.connect_le = retry
+        monkeypatch.setitem(sys.modules, fallback.__name__, fallback)
+        monkeypatch.setattr(bluetooth_handler.sys, "platform", platform)
+        monkeypatch.setattr(bluetooth_handler, "BleakClient", lambda address: initial)
+        handler = bluetooth_handler.BluetoothHandler("AA:BB:CC:DD:EE:FF")
+        handler._discover_service = AsyncMock()
+        assert await handler.connect() is should_retry
+        assert retry.await_count == int(should_retry)
+        if should_retry:
+            recovered.start_notify.assert_awaited_once()
+
+
+@pytest.fixture
+def bluez_fallback(monkeypatch):
+    """Provide fake Linux D-Bus modules so these tests also run on Windows."""
+    manager_module = ModuleType("bleak.backends.bluezdbus.manager")
+    manager_module.get_global_bluez_manager = AsyncMock()
+    utils = ModuleType("bleak.backends.bluezdbus.utils")
+    utils.assert_reply = lambda reply: None
+    dbus = ModuleType("dbus_fast")
+    dbus.BusType = SimpleNamespace(SYSTEM="system")
+    dbus.Message = lambda **kwargs: SimpleNamespace(**kwargs)
+    dbus.Variant = lambda signature, value: SimpleNamespace(signature=signature, value=value)
+    aio = ModuleType("dbus_fast.aio")
+    aio.MessageBus = MagicMock()
+    for module in (manager_module, utils, dbus, aio):
+        monkeypatch.setitem(sys.modules, module.__name__, module)
+    monkeypatch.delitem(sys.modules, "inventree_fichero_plugin.bluez_fallback", raising=False)
+    module = importlib.import_module("inventree_fichero_plugin.bluez_fallback")
+    yield module
+    sys.modules.pop("inventree_fichero_plugin.bluez_fallback", None)
+
+
+@pytest.mark.usefixtures("inventree_api_stubs")
+class TestBluezFallback:
+    @pytest.fixture
+    def setup_connection(self, bluez_fallback, monkeypatch):
+        module = bluez_fallback
+        address = "AA:BB:CC:DD:EE:FF"
+        adapter = "/org/bluez/hci0"
+        path = f"{adapter}/dev_AA_BB_CC_DD_EE_FF"
+        device = MagicMock(address=address, details={
+            "path": path, "props": {"Adapter": adapter, "AddressType": "random"},
+        })
+        monkeypatch.setattr(module.BleakScanner, "find_device_by_address", AsyncMock(return_value=device))
+        existing = {
+            "Paired": SimpleNamespace(value=False),
+            "Trusted": SimpleNamespace(value=False),
+            "Connected": SimpleNamespace(value=False),
+        }
+        bus = MagicMock()
+        bus.connect = AsyncMock()
+        messages = []
+
+        async def send(message):
+            messages.append(message)
+            if message.member == "GetManagedObjects":
+                return SimpleNamespace(body=[{path: {"org.bluez.Device1": existing}}])
+            if message.member == "ConnectDevice":
+                return SimpleNamespace(body=[path])
+            return SimpleNamespace(body=[])
+
+        bus.call = AsyncMock(side_effect=send)
+        module.MessageBus.return_value = bus
+        manager = MagicMock()
+        manager.is_connected.return_value = True
+        module.get_global_bluez_manager.return_value = manager
+        client = MagicMock()
+        client.connect = AsyncMock()
+        monkeypatch.setattr(module, "BleakClient", MagicMock(return_value=client))
+        return SimpleNamespace(
+            module=module, address=address, path=path, device=device, existing=existing,
+            bus=bus, messages=messages, client=client,
+        )
+
+    @pytest.mark.asyncio
+    async def test_reconnects_with_scanned_adapter_and_address_type(self, setup_connection):
+        ctx = setup_connection
+        assert await ctx.module.connect_le(ctx.address, 1) is ctx.client
+        assert [msg.member for msg in ctx.messages] == [
+            "GetManagedObjects", "RemoveDevice", "ConnectDevice",
+        ]
+        connect = ctx.messages[-1]
+        assert connect.path == "/org/bluez/hci0"
+        assert connect.body[0]["Address"].value == ctx.address
+        assert connect.body[0]["AddressType"].value == "random"
+        ctx.module.BleakClient.assert_called_once_with(ctx.device)
+        ctx.client.connect.assert_awaited_once()
+        ctx.bus.disconnect.assert_called_once()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("protected", ["Paired", "Bonded", "Trusted", "Connected", "missing"])
+    async def test_refuses_to_remove_protected_or_unknown_device(self, setup_connection, protected):
+        ctx = setup_connection
+        if protected == "missing":
+            del ctx.existing["Paired"]
+        else:
+            ctx.existing[protected] = SimpleNamespace(value=True)
+        with pytest.raises(RuntimeError, match="Refusing to remove"):
+            await ctx.module.connect_le(ctx.address, 1)
+        assert [msg.member for msg in ctx.messages] == ["GetManagedObjects"]
+        ctx.bus.disconnect.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_disconnects_if_bleak_handoff_fails(self, setup_connection):
+        ctx = setup_connection
+        ctx.client.connect.side_effect = RuntimeError("service discovery failed")
+        with pytest.raises(RuntimeError, match="service discovery failed"):
+            await ctx.module.connect_le(ctx.address, 1)
+        assert ctx.messages[-1].member == "Disconnect"
+        assert ctx.messages[-1].path == ctx.path
+        ctx.bus.disconnect.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_rejects_missing_address_type(self, setup_connection):
+        ctx = setup_connection
+        del ctx.device.details["props"]["AddressType"]
+        with pytest.raises(RuntimeError, match="address type"):
+            await ctx.module.connect_le(ctx.address, 1)
+        ctx.bus.call.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_dbus_connection_error_is_not_reported_as_success(self, setup_connection):
+        from bleak.exc import BleakDBusError
+
+        ctx = setup_connection
+        send = ctx.bus.call.side_effect
+
+        async def fail_connect(message):
+            if message.member == "ConnectDevice":
+                raise BleakDBusError("org.freedesktop.DBus.Error.UnknownMethod", ["Not enabled"])
+            return await send(message)
+
+        ctx.bus.call.side_effect = fail_connect
+        with pytest.raises(BleakDBusError, match="UnknownMethod"):
+            await ctx.module.connect_le(ctx.address, 1)
+        assert all(msg.member != "Disconnect" for msg in ctx.messages)
+        ctx.bus.disconnect.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_disconnects_if_connect_device_times_out(self, setup_connection):
+        ctx = setup_connection
+        send = ctx.bus.call.side_effect
+
+        async def wait_on_connect(message):
+            if message.member == "ConnectDevice":
+                await asyncio.sleep(10)
+            return await send(message)
+
+        ctx.bus.call.side_effect = wait_on_connect
+        with pytest.raises(asyncio.TimeoutError):
+            await asyncio.wait_for(ctx.module.connect_le(ctx.address, 1), 0.05)
+        assert ctx.messages[-1].member == "Disconnect"
+        ctx.bus.disconnect.assert_called_once()
 
 
 class TestRasterConverter:

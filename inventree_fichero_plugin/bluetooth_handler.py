@@ -6,9 +6,11 @@ Handles BLE communication with the printer.
 
 import asyncio
 import logging
+import sys
 from typing import Optional, Tuple
 
 from bleak import BleakClient, BleakScanner
+from bleak.exc import BleakDBusError
 
 logger = logging.getLogger('inventree_fichero.bluetooth')
 
@@ -82,7 +84,21 @@ class BluetoothHandler:
         """
         try:
             self.client = BleakClient(self.bt_address)
-            await asyncio.wait_for(self.client.connect(), timeout=self.timeout)
+            try:
+                await asyncio.wait_for(self.client.connect(), timeout=self.timeout)
+            except BleakDBusError as exc:
+                if not (
+                    sys.platform == "linux"
+                    and exc.dbus_error == "org.bluez.Error.NotAvailable"
+                    and exc.dbus_error_details == "br-connection-profile-unavailable"
+                ):
+                    raise
+                logger.warning("BlueZ selected BR/EDR; trying an experimental LE connection")
+                from .bluez_fallback import connect_le
+
+                self.client = await asyncio.wait_for(
+                    connect_le(self.bt_address, self.timeout), timeout=self.timeout * 2
+                )
             logger.info(f"Connected to Fichero at {self.bt_address}")
             
             # Try to find the right service and characteristics
