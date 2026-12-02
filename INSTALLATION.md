@@ -1,5 +1,9 @@
 """
 Installation and deployment guide for Fichero D11 InvenTree Plugin
+
+**Warning:** This older guide has not been updated for the current plugin. Its
+installation commands, settings, and deployment claims may be incorrect. Use
+the current README instead.
 """
 
 # ===========================================================================

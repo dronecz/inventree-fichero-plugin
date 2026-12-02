@@ -1,4 +1,4 @@
-"""
+"""Legacy examples: settings and API examples may be outdated. See README.md.
 Configuration and usage examples for Fichero D11 InvenTree Plugin.
 
 This file demonstrates how to configure and use the plugin.

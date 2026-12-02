@@ -7,7 +7,8 @@ Main plugin class that registers the Fichero driver with InvenTree.
 import logging
 from typing import TYPE_CHECKING
 
-from plugin.base.integration.integration import IntegrationPluginBase
+from plugin import InvenTreePlugin
+from plugin.mixins import MachineDriverMixin
 
 from .driver import FicheroD11Driver
 
@@ -17,7 +18,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger('inventree_fichero')
 
 
-class FicheroD11Plugin(IntegrationPluginBase):
+class FicheroD11Plugin(MachineDriverMixin, InvenTreePlugin):
     """
     Main plugin class for Fichero D11 Bluetooth label printer integration.
     
@@ -30,17 +31,18 @@ class FicheroD11Plugin(IntegrationPluginBase):
     TITLE = 'Fichero D11 Bluetooth Label Printer'
     DESCRIPTION = 'Print inventory labels directly to Fichero D11s thermal printer over Bluetooth'
     
-    VERSION = '1.0.0'
+    VERSION = '1.0.1'
     AUTHOR = 'InvenTree Community'
     
     # Minimum InvenTree version required
-    MIN_VERSION = '0.18.0'  # Requires modern UI with machines support
+    MIN_VERSION = '1.7.2'
     
     # Icon (optional - base64 or URL)
     ICON = 'mdi:printer'
     
     # Register the driver
-    MACHINE_TYPES = [FicheroD11Driver]
+    def get_machine_drivers(self):
+        return [FicheroD11Driver]
 
     def setup(self):
         """Setup hook - runs when plugin is loaded."""

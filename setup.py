@@ -12,17 +12,17 @@ with open("README.md", "r", encoding="utf-8") as fh:
 
 setup(
     name="inventree-fichero-plugin",
-    version="1.0.0",
+    version="1.0.1",
     author="Miroslav Zuzelka",
     author_email='info@czechmaker.com',
     description="Fichero D11 Bluetooth label printer plugin for InvenTree",
     long_description=long_description,
     long_description_content_type="text/markdown",
-    url="https://github.com/inventree/inventree-fichero-plugin",
+    url="https://github.com/dronecz/inventree-fichero-plugin",
     project_urls={
-        "Bug Tracker": "https://github.com/inventree/inventree-fichero-plugin/issues",
-        "Source Code": "https://github.com/inventree/inventree-fichero-plugin",
-        "Documentation": "https://github.com/inventree/inventree-fichero-plugin#readme",
+        "Bug Tracker": "https://github.com/dronecz/inventree-fichero-plugin/issues",
+        "Source Code": "https://github.com/dronecz/inventree-fichero-plugin",
+        "Documentation": "https://github.com/dronecz/inventree-fichero-plugin#readme",
     },
     packages=find_packages(),
     python_requires=">=3.9",
@@ -43,10 +43,9 @@ setup(
         ],
     },
     classifiers=[
-        "Development Status :: 5 - Production/Stable",
+        "Development Status :: 3 - Alpha",
         "Intended Audience :: Developers",
         "Intended Audience :: Manufacturing",
-        "License :: OSI Approved :: MIT License",
         "Programming Language :: Python :: 3",
         "Programming Language :: Python :: 3.9",
         "Programming Language :: Python :: 3.10",
@@ -57,6 +56,5 @@ setup(
         "Topic :: System :: Hardware :: Printers",
     ],
     keywords="inventree label printer thermal bluetooth fichero d11",
-    license="MIT",
     zip_safe=False,
 )

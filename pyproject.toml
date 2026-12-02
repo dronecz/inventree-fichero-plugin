@@ -1,14 +1,14 @@
 [build-system]
-requires = ["setuptools>=45", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "inventree-fichero-plugin"
-version = "1.0.0"
+version = "1.0.1"
 description = "Fichero D11 Bluetooth label printer plugin for InvenTree"
 readme = "README.md"
 requires-python = ">=3.9"
-license = {text = "MIT"}
+license = "MIT"
 authors = [
     {name = "InvenTree Contributors"},
 ]
@@ -21,10 +21,9 @@ keywords = [
     "d11",
 ]
 classifiers = [
-    "Development Status :: 5 - Production/Stable",
+    "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
     "Intended Audience :: Manufacturing",
-    "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
@@ -44,11 +43,14 @@ dependencies = [
 dev = [
     "pytest>=7.0.0",
     "pytest-asyncio>=0.21.0",
+    "Django>=4.2",
+    "djangorestframework>=3.14",
     "black>=23.0.0",
     "flake8>=6.0.0",
     "isort>=5.12.0",
     "mypy>=1.0.0",
 ]
+
 pdf = [
     "pdf2image>=1.16.0",
 ]
@@ -56,11 +58,14 @@ all = [
     "inventree-fichero-plugin[dev,pdf]",
 ]
 
+[project.entry-points.inventree_plugins]
+fichero_d11 = "inventree_fichero_plugin.plugin:FicheroD11Plugin"
+
 [project.urls]
-Homepage = "https://github.com/inventree/inventree-fichero-plugin"
-"Bug Tracker" = "https://github.com/inventree/inventree-fichero-plugin/issues"
-"Source Code" = "https://github.com/inventree/inventree-fichero-plugin"
-Documentation = "https://github.com/inventree/inventree-fichero-plugin#readme"
+Homepage = "https://github.com/dronecz/inventree-fichero-plugin"
+"Bug Tracker" = "https://github.com/dronecz/inventree-fichero-plugin/issues"
+"Source Code" = "https://github.com/dronecz/inventree-fichero-plugin"
+Documentation = "https://github.com/dronecz/inventree-fichero-plugin#readme"
 
 [tool.black]
 line-length = 100

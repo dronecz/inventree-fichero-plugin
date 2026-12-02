@@ -6,6 +6,7 @@ Main driver class implementing the LabelPrinterBaseDriver interface.
 
 import asyncio
 import logging
+import re
 from typing import Optional
 
 from django.db import models
@@ -43,7 +44,7 @@ class FicheroD11Driver(LabelPrinterBaseDriver):
 
     # --- Serializers ---
 
-    class PrintingOptionsSerializer(serializers.Serializer):
+    class PrintingOptionsSerializer(LabelPrinterBaseDriver.PrintingOptionsSerializer):
         """Define custom printing options UI for Fichero printer."""
         
         copies = serializers.IntegerField(
@@ -71,25 +72,8 @@ class FicheroD11Driver(LabelPrinterBaseDriver):
             'name': 'Connection Timeout (seconds)',
             'description': 'Maximum time to wait for Bluetooth connection',
             'required': False,
-            'default': '10',
-        },
-        'LABEL_WIDTH_MM': {
-            'name': 'Label Width (mm)',
-            'description': 'Physical label width (usually 12mm)',
-            'required': False,
-            'default': '12',
-        },
-        'LABEL_HEIGHT_MM': {
-            'name': 'Label Height (mm)',
-            'description': 'Physical label height (usually 30mm)',
-            'required': False,
-            'default': '30',
-        },
-        'AUTO_DISCONNECT': {
-            'name': 'Auto-disconnect after printing',
-            'description': 'Disconnect from printer after each print job',
-            'required': False,
-            'default': 'true',
+            'default': 10,
+            'validator': int,
         },
     }
 
@@ -122,22 +106,20 @@ class FicheroD11Driver(LabelPrinterBaseDriver):
             
             # Validate options
             if copies < 1 or copies > 100:
-                copies = 1
+                raise ValueError("Copies must be between 1 and 100")
             if density not in (0, 1, 2):
-                density = 1
+                raise ValueError("Density must be 0, 1, or 2")
             
-            # Render label to PDF
-            pdf_response = self.render_to_pdf(label, item, **kwargs)
-            
-            # Convert PDF to PIL Image
-            pil_image = self.pdf_to_image(pdf_response, width=96)
+            pil_image = self.render_to_png(label, item, dpi=203, **kwargs)
             
             if pil_image is None:
                 raise ValueError("Failed to convert label to image")
             
             # Get Bluetooth connection details
-            bt_address = machine.get_setting('BLUETOOTH_ADDRESS')
-            timeout = float(machine.get_setting('CONNECTION_TIMEOUT', 10))
+            bt_address = machine.get_setting('BLUETOOTH_ADDRESS', 'D')
+            timeout = float(machine.get_setting('CONNECTION_TIMEOUT', 'D'))
+            if timeout <= 0:
+                raise ValueError("Connection timeout must be positive")
             
             if not bt_address:
                 raise ValueError("Bluetooth address not configured for this machine")
@@ -186,12 +168,8 @@ class FicheroD11Driver(LabelPrinterBaseDriver):
         logger.info(f"Batch print job started: {item_count} items")
         
         for idx, item in enumerate(items, 1):
-            try:
-                logger.info(f"Printing item {idx}/{item_count}")
-                self.print_label(machine, label, item, **kwargs)
-            except Exception as e:
-                logger.error(f"Failed to print item {idx}: {e}")
-                # Continue with next item instead of stopping
+            logger.info(f"Printing item {idx}/{item_count}")
+            self.print_label(machine, label, item, **kwargs)
         
         logger.info(f"Batch print job completed")
 
@@ -233,23 +211,7 @@ class FicheroD11Driver(LabelPrinterBaseDriver):
         Returns:
             True if valid, False otherwise
         """
-        # Check format: XX:XX:XX:XX:XX:XX
-        if not address:
-            return False
-        
-        parts = address.split(':')
-        if len(parts) != 6:
-            return False
-        
-        for part in parts:
-            if len(part) != 2:
-                return False
-            try:
-                int(part, 16)
-            except ValueError:
-                return False
-        
-        return True
+        return bool(address and re.fullmatch(r"[0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5}", address))
 
     def _print_to_device(
         self,
@@ -311,8 +273,7 @@ class FicheroD11Driver(LabelPrinterBaseDriver):
             
             # Get device info
             info = await handler.get_device_info()
-            logger.info(f"Device: {info.get('model')} (FW: {info.get('firmware')})")
-            logger.info(f"Battery: {info.get('battery_percent')}%")
+            logger.info("Printer status: %s", info['status_readable'])
             
             # Check device status
             status = info.get('status_readable', 'unknown')
@@ -321,15 +282,9 @@ class FicheroD11Driver(LabelPrinterBaseDriver):
             if any(x in status for x in ['out_of_paper', 'cover_open', 'overheated']):
                 raise RuntimeError(f"Printer error: {status}")
             
-            # Wakeup printer
-            await handler.wakeup()
-            
-            # Set density
-            await handler.set_density(density)
-            
-            # Enable printer
-            if not await handler.enable_printer():
-                raise RuntimeError("Failed to enable printer")
+            if not await handler.set_density(density):
+                raise RuntimeError("Failed to set printer density")
+            await asyncio.sleep(0.1)
             
             # Convert image to raster
             raster_data = RasterConverter.image_to_raster(image)
@@ -341,20 +296,23 @@ class FicheroD11Driver(LabelPrinterBaseDriver):
             # Print requested number of copies
             for copy_num in range(copies):
                 logger.info(f"Printing copy {copy_num + 1}/{copies}")
+                await handler.set_paper_type()
+                if not await handler.wakeup():
+                    raise RuntimeError("Failed to wake printer")
+                if not await handler.enable_printer():
+                    raise RuntimeError("Failed to enable printer")
                 
                 # Send raster data
                 if not await handler.send_raster_data(raster_data):
                     raise RuntimeError("Failed to send raster data")
+                await asyncio.sleep(0.5)
                 
                 # Form feed to next label
-                await handler.form_feed()
-                
-                # Wait for print to complete
-                await asyncio.sleep(1.5)
-            
-            # Disable printer
-            if not await handler.disable_printer():
-                logger.warning("Failed to disable printer gracefully")
+                if not await handler.form_feed():
+                    raise RuntimeError("Failed to advance label")
+                await asyncio.sleep(0.3)
+                if not await handler.disable_printer():
+                    raise RuntimeError("Printer did not confirm completion")
             
             logger.info("Print job completed successfully")
             

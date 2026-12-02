@@ -49,11 +49,11 @@ class RasterConverter:
                     new_height = int(width_px * aspect)
                     return img.resize((width_px, new_height), Image.Resampling.LANCZOS)
             except ImportError:
-                logger.warning("pdf2image not available, using fallback")
-            
-            # Fallback: create placeholder image
-            logger.warning("Could not convert PDF, returning white placeholder")
-            return Image.new('L', (width_px, 240), color=255)
+                logger.error("PDF conversion requires pdf2image")
+                return None
+
+            logger.error("PDF conversion produced no pages")
+            return None
             
         except Exception as e:
             logger.error(f"PDF conversion error: {e}")
@@ -83,7 +83,9 @@ class RasterConverter:
             
             # Resize to 96px width (maintaining aspect ratio)
             aspect_ratio = pil_image.height / pil_image.width
-            new_height = int(96 * aspect_ratio)
+            new_height = max(1, int(96 * aspect_ratio))
+            if new_height > 0xffff:
+                raise ValueError("Raster image exceeds the protocol height limit")
             pil_image = pil_image.resize(
                 (96, new_height),
                 Image.Resampling.LANCZOS
@@ -101,7 +103,7 @@ class RasterConverter:
                 width_px = 96
             
             # Get pixel data as bytes
-            pixels = pil_image.tobytes()
+            pixels = bytes(value ^ 0xff for value in pil_image.tobytes())
             
             # Create GS v 0 raster header
             # Format: 1D 76 30 mm xL xH yL yH [data]

@@ -6,6 +6,7 @@ Run with: pytest tests/ -v
 
 import asyncio
 import logging
+from importlib.metadata import distribution
 from io import BytesIO
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -18,6 +19,7 @@ from PIL import Image
 logger = logging.getLogger(__name__)
 
 
+@pytest.mark.usefixtures("inventree_api_stubs")
 class TestBluetoothHandler:
     """Tests for BluetoothHandler."""
     
@@ -37,7 +39,7 @@ class TestBluetoothHandler:
             mock_scanner.return_value = mock_scanner_instance
             
             devices = await BluetoothHandler.discover_devices()
-            assert len(devices) >= 0  # May be 0 if no devices
+            assert devices == [("FICHERO_5836", "AA:BB:CC:DD:EE:FF")]
     
     def test_validate_bt_address(self):
         """Test Bluetooth address validation."""
@@ -56,6 +58,64 @@ class TestBluetoothHandler:
         assert driver._validate_bt_address("AA:BB:CC:DD:EE:FF:GG") is False  # Too long
         assert driver._validate_bt_address("GG:BB:CC:DD:EE:FF") is False  # Invalid hex
         assert driver._validate_bt_address("AA-BB-CC-DD-EE-FF") is False  # Wrong separator
+        assert driver._validate_bt_address("+1:BB:CC:DD:EE:FF") is False
+
+    @pytest.mark.asyncio
+    async def test_ble_responses_arrive_by_notification(self):
+        from inventree_fichero_plugin.bluetooth_handler import BluetoothHandler
+
+        handler = BluetoothHandler("AA:BB:CC:DD:EE:FF")
+        handler.write_char = "write"
+        handler.client = MagicMock(is_connected=True)
+
+        async def write(_characteristic, data, response):
+            assert data == b"command"
+            assert response is False
+            handler._on_notification(None, bytearray(b"OK"))
+
+        handler.client.write_gatt_char = AsyncMock(side_effect=write)
+        assert await handler.send_command(b"command", read_response=True) == b"OK"
+
+    @pytest.mark.asyncio
+    async def test_connection_rejects_unknown_service(self):
+        from inventree_fichero_plugin.bluetooth_handler import BluetoothHandler
+
+        handler = BluetoothHandler("AA:BB:CC:DD:EE:FF")
+        handler.client = MagicMock(is_connected=True)
+        handler.client.services.get_service.return_value = None
+        with pytest.raises(RuntimeError, match="No supported Fichero BLE service"):
+            await handler._discover_service()
+
+    @pytest.mark.asyncio
+    async def test_notification_timeout_is_not_reported_as_success(self):
+        from inventree_fichero_plugin.bluetooth_handler import BluetoothHandler
+
+        handler = BluetoothHandler("AA:BB:CC:DD:EE:FF")
+        handler.write_char = "write"
+        handler.client = MagicMock(is_connected=True)
+        handler.client.write_gatt_char = AsyncMock()
+        with pytest.raises(asyncio.TimeoutError):
+            await handler.send_command(b"command", read_response=True, timeout=0.01)
+
+    @pytest.mark.asyncio
+    async def test_raster_is_split_to_ble_write_limit(self):
+        from inventree_fichero_plugin.bluetooth_handler import BluetoothHandler
+
+        handler = BluetoothHandler("AA:BB:CC:DD:EE:FF")
+        handler._chunk_size = 20
+        handler.send_command = AsyncMock()
+        assert await handler.send_raster_data(bytes(range(43)))
+        assert [len(call.args[0]) for call in handler.send_command.await_args_list] == [20, 20, 3]
+
+    @pytest.mark.asyncio
+    async def test_stop_requires_printer_acknowledgement(self):
+        from inventree_fichero_plugin.bluetooth_handler import BluetoothHandler
+
+        handler = BluetoothHandler("AA:BB:CC:DD:EE:FF")
+        handler.send_command = AsyncMock(return_value=b"unexpected")
+        assert not await handler.disable_printer()
+        handler.send_command.return_value = b"\xaa"
+        assert await handler.disable_printer()
 
 
 class TestRasterConverter:
@@ -78,6 +138,15 @@ class TestRasterConverter:
         # Total size should be: 8 bytes header + (12 * 240) bytes data
         expected_size = 8 + (12 * 240)
         assert len(raster) == expected_size
+        assert raster[8:] == b"\xff" * (12 * 240)
+
+    def test_white_and_single_black_pixel(self):
+        from inventree_fichero_plugin.raster_converter import RasterConverter
+
+        image = Image.new("1", (96, 1), color=1)
+        assert RasterConverter.image_to_raster(image)[8:] == b"\x00" * 12
+        image.putpixel((0, 0), 0)
+        assert RasterConverter.image_to_raster(image)[8:] == b"\x80" + b"\x00" * 11
     
     def test_image_resize(self):
         """Test image resizing to 96px width."""
@@ -125,6 +194,7 @@ class TestRasterConverter:
         assert RasterConverter.validate_raster_data(invalid_raster) is False
 
 
+@pytest.mark.usefixtures("inventree_api_stubs")
 class TestPrintingOptionsSerializer:
     """Tests for PrintingOptionsSerializer."""
     
@@ -184,6 +254,7 @@ class TestPrintingOptionsSerializer:
         assert serializer.is_valid() is False
 
 
+@pytest.mark.usefixtures("inventree_api_stubs")
 class TestFicheroD11Driver:
     """Tests for FicheroD11Driver."""
     
@@ -205,8 +276,6 @@ class TestFicheroD11Driver:
         
         assert 'BLUETOOTH_ADDRESS' in driver.MACHINE_SETTINGS
         assert 'CONNECTION_TIMEOUT' in driver.MACHINE_SETTINGS
-        assert 'LABEL_WIDTH_MM' in driver.MACHINE_SETTINGS
-        assert 'LABEL_HEIGHT_MM' in driver.MACHINE_SETTINGS
     
     def test_get_printing_options_serializer(self):
         """Test get_printing_options_serializer returns correct class."""
@@ -219,7 +288,57 @@ class TestFicheroD11Driver:
         
         assert serializer.__class__.__name__ == 'PrintingOptionsSerializer'
 
+    @pytest.mark.asyncio
+    async def test_print_sequence_repeats_per_copy(self, monkeypatch):
+        from inventree_fichero_plugin.driver import FicheroD11Driver
 
+        handler = MagicMock()
+        for name in ("connect", "set_density", "wakeup", "enable_printer",
+                     "send_raster_data", "form_feed", "disable_printer", "disconnect"):
+            setattr(handler, name, AsyncMock(return_value=True))
+        handler.set_paper_type = AsyncMock()
+        handler.get_device_info = AsyncMock(return_value={"status_readable": "ready"})
+        calls = []
+        for name in ("set_paper_type", "wakeup", "enable_printer",
+                     "send_raster_data", "form_feed", "disable_printer"):
+            getattr(handler, name).side_effect = lambda *args, name=name: calls.append(name) or True
+        monkeypatch.setattr("inventree_fichero_plugin.driver.BluetoothHandler", lambda *args, **kwargs: handler)
+        monkeypatch.setattr("inventree_fichero_plugin.driver.asyncio.sleep", AsyncMock())
+        await FicheroD11Driver()._async_print(
+            bt_address="AA:BB:CC:DD:EE:FF", timeout=10,
+            image=Image.new("1", (96, 1), color=1), density=1, copies=2, machine=MagicMock()
+        )
+        assert calls == ["set_paper_type", "wakeup", "enable_printer", "send_raster_data",
+                         "form_feed", "disable_printer"] * 2
+        handler.disconnect.assert_awaited_once()
+
+    def test_driver_settings_use_driver_scope(self, monkeypatch):
+        from inventree_fichero_plugin.driver import FicheroD11Driver
+
+        driver = FicheroD11Driver()
+        machine = MagicMock()
+        machine.get_setting.side_effect = lambda key, scope: {
+            "BLUETOOTH_ADDRESS": "AA:BB:CC:DD:EE:FF", "CONNECTION_TIMEOUT": 10
+        }[key] if scope == "D" else None
+        driver.render_to_png = MagicMock(return_value=Image.new("1", (96, 1)))
+        driver._print_to_device = MagicMock()
+        driver.print_label(machine, MagicMock(), MagicMock())
+        assert [call.args for call in machine.get_setting.call_args_list] == [
+            ("BLUETOOTH_ADDRESS", "D"), ("CONNECTION_TIMEOUT", "D")
+        ]
+
+    def test_failed_render_does_not_send_a_blank_label(self):
+        from inventree_fichero_plugin.driver import FicheroD11Driver
+
+        driver = FicheroD11Driver()
+        driver.render_to_png = MagicMock(return_value=None)
+        driver._print_to_device = MagicMock()
+        with pytest.raises(ValueError, match="Failed to convert"):
+            driver.print_label(MagicMock(), MagicMock(), MagicMock())
+        driver._print_to_device.assert_not_called()
+
+
+@pytest.mark.usefixtures("inventree_api_stubs")
 class TestFicheroD11Plugin:
     """Tests for FicheroD11Plugin."""
     
@@ -231,7 +350,7 @@ class TestFicheroD11Plugin:
         
         assert plugin.SLUG == 'inventree_fichero_d11'
         assert plugin.NAME == 'Fichero D11 Bluetooth Printer'
-        assert plugin.MIN_VERSION == '0.18.0'
+        assert plugin.MIN_VERSION == '1.7.2'
     
     def test_plugin_registers_driver(self):
         """Test that plugin registers the driver."""
@@ -240,8 +359,17 @@ class TestFicheroD11Plugin:
         
         plugin = FicheroD11Plugin()
         
-        assert len(plugin.MACHINE_TYPES) == 1
-        assert plugin.MACHINE_TYPES[0] == FicheroD11Driver
+        assert plugin.get_machine_drivers() == [FicheroD11Driver]
+
+    def test_installed_entry_point_loads_plugin(self):
+        from inventree_fichero_plugin.plugin import FicheroD11Plugin
+
+        entries = [
+            entry for entry in distribution("inventree-fichero-plugin").entry_points
+            if entry.group == "inventree_plugins" and entry.name == "fichero_d11"
+        ]
+        assert len(entries) == 1
+        assert next(iter(entries)).load() is FicheroD11Plugin
 
 
 class TestStatusDecoding:
@@ -287,30 +415,25 @@ class TestStatusDecoding:
 
 # Integration tests (require actual InvenTree environment)
 
-@pytest.mark.skipif(
-    not pytest.config.getoption("--integration"),
-    reason="Integration tests disabled by default"
-)
 class TestIntegration:
     """Integration tests with real InvenTree environment."""
+
+    @pytest.fixture(autouse=True)
+    def require_integration(self, request):
+        if not request.config.getoption("--integration"):
+            pytest.skip("Integration tests disabled by default")
     
     def test_plugin_loads_in_inventree(self):
         """Test that plugin loads correctly in InvenTree."""
-        try:
-            from plugin import registry as plg_registry
-            plugin = plg_registry.get_plugin('inventree_fichero_d11')
-            assert plugin is not None
-        except ImportError:
-            pytest.skip("InvenTree not installed")
+        from plugin import registry as plg_registry
+        plugin = plg_registry.get_plugin('inventree_fichero_d11')
+        assert plugin is not None
     
     def test_driver_registered(self):
         """Test that driver is registered as label printer."""
-        try:
-            from plugin import registry as plg_registry
-            plugin = plg_registry.get_plugin('inventree_fichero_d11')
-            assert len(plugin.MACHINE_TYPES) > 0
-        except ImportError:
-            pytest.skip("InvenTree not installed")
+        from plugin import registry as plg_registry
+        plugin = plg_registry.get_plugin('inventree_fichero_d11')
+        assert plugin.get_machine_drivers()
 
 
 if __name__ == '__main__':
