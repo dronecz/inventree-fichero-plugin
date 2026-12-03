@@ -1,22 +1,22 @@
 (function (root) {
   "use strict";
 
-  const base = new URL(".", document.currentScript.src);
+  const base = document.currentScript ? new URL(".", document.currentScript.src) : null;
 
-  async function renderPdf(canvas, data) {
+  async function renderPdf(canvas, data, pdfjsBase = new URL("node_modules/pdfjs-dist/", base), bundled = false) {
     let pdfjs;
     try {
-      pdfjs = await import(new URL("node_modules/pdfjs-dist/build/pdf.mjs", base));
+      pdfjs = await import(new URL(bundled ? "build/pdf.js" : "build/pdf.mjs", pdfjsBase));
     } catch (error) {
-      throw new Error(`Could not load PDF.js. Install the browser-test dependencies: ${error.message}`);
+      throw new Error(`Could not load PDF.js: ${error.message}`);
     }
-    pdfjs.GlobalWorkerOptions.workerSrc = new URL("node_modules/pdfjs-dist/build/pdf.worker.mjs", base).href;
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL(bundled ? "build/pdf.worker.js" : "build/pdf.worker.mjs", pdfjsBase).href;
     const loadingTask = pdfjs.getDocument({
       data: new Uint8Array(data),
-      standardFontDataUrl: new URL("node_modules/pdfjs-dist/standard_fonts/", base).href,
-      cMapUrl: new URL("node_modules/pdfjs-dist/cmaps/", base).href,
+      standardFontDataUrl: new URL("standard_fonts/", pdfjsBase).href,
+      cMapUrl: new URL("cmaps/", pdfjsBase).href,
       cMapPacked: true,
-      wasmUrl: new URL("node_modules/pdfjs-dist/wasm/", base).href,
+      wasmUrl: new URL("wasm/", pdfjsBase).href,
       isEvalSupported: false
     });
     try {

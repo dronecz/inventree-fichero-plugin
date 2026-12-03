@@ -1,5 +1,8 @@
 # Browser Bluetooth test
 
+The plugin now also offers an experimental in-page browser-printing modal
+without a localhost service. See [browser printing setup](../README.md#print-from-the-browser).
+
 This standalone experiment prints a sample or a single-label PDF exported
 from InvenTree, using Chrome on Windows. It does not connect to InvenTree or
 change the existing Pi printer. The PDF stays in the browser.
@@ -42,6 +45,16 @@ localhost and does not require an InvenTree login or API token.
 For automated checks, run `node --test browser-test\fichero.test.js`. The
 checks use a simulated printer and do not replace a real Bluetooth print.
 
+To regenerate the plugin's bundled browser files after changing the shared
+JavaScript or pinned PDF.js dependency, run:
+
+```powershell
+npm.cmd ci --prefix browser-test --omit=optional
+npm.cmd run build:plugin --prefix browser-test
+```
+
+Commit the updated files under `inventree_fichero_plugin/static/` with the source.
+
 ## Direct printing from InvenTree
 
 The experimental companion opens InvenTree through a local reverse proxy and
@@ -51,9 +64,9 @@ and sends it to the Fichero over Chrome's Bluetooth connection. The Pi-based
 machine remains unchanged. This first version prints one item and one copy at
 a time, and requires the standard local `/media/` output path.
 
-The direct workflow has been tested with a simulated InvenTree and printer,
-but has not yet been verified against a live InvenTree installation. The
-separate PDF-import workflow above has printed and scanned one Part label.
+The direct workflow has printed and scanned one label through a live
+InvenTree 1.7.2 installation using Chrome on Windows. The separate PDF-import
+workflow above has printed and scanned one Part label.
 
 ### Setup
 
@@ -105,5 +118,5 @@ interface setting, and make sure the page is opened through localhost.
 Run the local automated checks with:
 
 ```powershell
-node --test browser-test\fichero.test.js browser-test\companion.test.js browser-test\inventree-api.test.js
+node --test browser-test\fichero.test.js browser-test\companion.test.js browser-test\inventree-api.test.js browser-test\browser-action.test.js
 ```

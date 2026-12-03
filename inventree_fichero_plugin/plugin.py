@@ -32,7 +32,7 @@ class FicheroD11Plugin(MachineDriverMixin, UserInterfaceMixin, InvenTreePlugin):
     TITLE = 'Fichero D11 Bluetooth Label Printer'
     DESCRIPTION = 'Print inventory labels directly to Fichero D11s thermal printer over Bluetooth'
     
-    VERSION = '1.0.4'
+    VERSION = '1.0.5'
     AUTHOR = 'InvenTree Community'
     
     # Minimum InvenTree version required
@@ -46,9 +46,7 @@ class FicheroD11Plugin(MachineDriverMixin, UserInterfaceMixin, InvenTreePlugin):
         return [FicheroD11Driver]
 
     def get_ui_primary_actions(self, request, context, **kwargs):
-        """Offer browser printing only through the local companion."""
-        if request.headers.get('X-Fichero-Companion') != '1':
-            return []
+        """Offer browser printing on supported detail pages."""
         model = (context or {}).get('target_model')
         item_id = (context or {}).get('target_id')
         if model not in ('part', 'stockitem') or not re.fullmatch(r'[1-9][0-9]{0,18}', str(item_id)):
@@ -57,7 +55,11 @@ class FicheroD11Plugin(MachineDriverMixin, UserInterfaceMixin, InvenTreePlugin):
             'key': 'fichero-browser-print',
             'title': 'Print with browser',
             'icon': 'mdi:printer',
-            'source': '/__fichero__/action.js:openPrinter',
+            'source': (
+                '/__fichero__/action.js:openPrinter'
+                if request.headers.get('X-Fichero-Companion') == '1'
+                else self.plugin_static_file('browser-action.js:openPrinter')
+            ),
             'context': {'model': model, 'item_id': int(item_id)},
         }]
 

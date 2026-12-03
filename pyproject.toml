@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "inventree-fichero-plugin"
-version = "1.0.4"
+version = "1.0.5"
 description = "Fichero D11 Bluetooth label printer plugin for InvenTree"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -67,6 +67,9 @@ Homepage = "https://github.com/dronecz/inventree-fichero-plugin"
 "Bug Tracker" = "https://github.com/dronecz/inventree-fichero-plugin/issues"
 "Source Code" = "https://github.com/dronecz/inventree-fichero-plugin"
 Documentation = "https://github.com/dronecz/inventree-fichero-plugin#readme"
+
+[tool.setuptools.package-data]
+inventree_fichero_plugin = ["static/**/*", "static/*"]
 
 [tool.black]
 line-length = 100

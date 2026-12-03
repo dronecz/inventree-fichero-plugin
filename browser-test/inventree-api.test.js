@@ -53,6 +53,19 @@ test("rejects failed jobs and external output URLs", async () => {
   await assert.rejects(api.pdfBytes("https://elsewhere.example/media/label.pdf"), /outside/);
 });
 
+test("downloads same-origin PDFs directly without a companion", async () => {
+  const calls = [];
+  const api = apiWith(async url => {
+    calls.push(String(url));
+    if (String(url) === "/media/label.pdf") return response({});
+    throw new Error(`Unexpected request: ${url}`);
+  });
+  assert.equal((await api.pdfBytes("/media/label.pdf", "http://localhost:8765")).byteLength, 4);
+  assert.deepEqual(calls, ["/media/label.pdf"]);
+  await assert.rejects(api.pdfBytes("https://elsewhere.example/media/label.pdf", "http://localhost:8765"), /outside/);
+  await assert.rejects(api.pdfBytes("/other/label.pdf", "http://localhost:8765"), /outside/);
+});
+
 test("follows template pagination through the companion", async () => {
   const calls = [];
   const api = apiWith(async url => {

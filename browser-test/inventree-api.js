@@ -6,7 +6,7 @@
     try {
       return await response.json();
     } catch {
-      throw new Error("InvenTree returned an invalid response. Sign in through localhost and try again.");
+      throw new Error("InvenTree returned an invalid response. Sign in and try again.");
     }
   }
 
@@ -34,7 +34,7 @@
 
   async function generate(template, item) {
     const token = document.cookie.split("; ").find(cookie => cookie.startsWith("csrftoken="));
-    if (!token) throw new Error("No CSRF cookie found. Sign in through localhost and try again.");
+    if (!token) throw new Error("No CSRF cookie found. Sign in and try again.");
     let output = await responseData(await fetch("/api/label/print/", {
       method: "POST",
       credentials: "same-origin",
@@ -57,10 +57,13 @@
     }
   }
 
-  async function pdfBytes(output) {
-    const config = await responseData(await fetch("/__fichero__/config"));
+  async function pdfBytes(output, targetOrigin) {
+    if (!targetOrigin) {
+      const config = await responseData(await fetch("/__fichero__/config"));
+      targetOrigin = config.targetOrigin;
+    }
     const url = new URL(output, window.location.origin);
-    if ((url.origin !== window.location.origin && url.origin !== config.targetOrigin) ||
+    if ((url.origin !== window.location.origin && url.origin !== targetOrigin) ||
         !url.pathname.startsWith("/media/")) {
       throw new Error("InvenTree returned a PDF URL outside its local media path.");
     }

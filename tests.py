@@ -566,13 +566,16 @@ class TestFicheroD11Plugin:
         
         assert plugin.get_machine_drivers() == [FicheroD11Driver]
 
-    def test_browser_action_is_limited_to_companion_and_supported_items(self):
+    def test_browser_action_is_limited_to_supported_items(self):
         from inventree_fichero_plugin.plugin import FicheroD11Plugin
 
         plugin = FicheroD11Plugin()
+        plugin.plugin_static_file = lambda name: f'/static/plugins/inventree_fichero_d11/{name}'
         request = SimpleNamespace(headers={})
         context = {'target_model': 'part', 'target_id': '11'}
-        assert plugin.get_ui_primary_actions(request, context) == []
+        assert plugin.get_ui_primary_actions(request, context)[0]['source'] == (
+            '/static/plugins/inventree_fichero_d11/browser-action.js:openPrinter'
+        )
         request.headers['X-Fichero-Companion'] = '1'
         action = plugin.get_ui_primary_actions(request, context)
         assert len(action) == 1

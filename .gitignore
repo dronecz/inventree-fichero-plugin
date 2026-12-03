@@ -132,6 +132,7 @@ dmypy.json
 
 # Project specific
 /browser-test/node_modules/
+!/inventree_fichero_plugin/static/pdfjs/build/
 *.bak
 temp/
 tmp/
