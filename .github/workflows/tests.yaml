@@ -30,3 +30,18 @@ jobs:
     - name: Run tests
       run: |
         python -m pytest tests.py -v
+
+  browser-test:
+    runs-on: ubuntu-22.04
+    steps:
+    - uses: actions/checkout@v6
+    - name: Set up Node
+      uses: actions/setup-node@v6
+      with:
+        node-version: '24'
+    - name: Install dependencies
+      working-directory: browser-test
+      run: npm ci --omit=optional
+    - name: Run browser tests
+      working-directory: browser-test
+      run: node --test fichero.test.js companion.test.js inventree-api.test.js

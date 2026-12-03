@@ -566,6 +566,29 @@ class TestFicheroD11Plugin:
         
         assert plugin.get_machine_drivers() == [FicheroD11Driver]
 
+    def test_browser_action_is_limited_to_companion_and_supported_items(self):
+        from inventree_fichero_plugin.plugin import FicheroD11Plugin
+
+        plugin = FicheroD11Plugin()
+        request = SimpleNamespace(headers={})
+        context = {'target_model': 'part', 'target_id': '11'}
+        assert plugin.get_ui_primary_actions(request, context) == []
+        request.headers['X-Fichero-Companion'] = '1'
+        action = plugin.get_ui_primary_actions(request, context)
+        assert len(action) == 1
+        assert action[0]['context'] == {'model': 'part', 'item_id': 11}
+        assert action[0]['source'] == '/__fichero__/action.js:openPrinter'
+        for invalid in (
+            {'target_model': 'company', 'target_id': '11'},
+            {'target_model': 'stockitem', 'target_id': '-1'},
+            {'target_model': 'part', 'target_id': None},
+            {'target_model': 'part', 'target_id': '²'},
+        ):
+            assert plugin.get_ui_primary_actions(request, invalid) == []
+        assert plugin.get_ui_primary_actions(
+            request, {'target_model': 'stockitem', 'target_id': 3}
+        )[0]['context'] == {'model': 'stockitem', 'item_id': 3}
+
     def test_installed_entry_point_loads_plugin(self):
         from inventree_fichero_plugin.plugin import FicheroD11Plugin
 

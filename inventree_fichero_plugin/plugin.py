@@ -5,10 +5,11 @@ Main plugin class that registers the Fichero driver with InvenTree.
 """
 
 import logging
+import re
 from typing import TYPE_CHECKING
 
 from plugin import InvenTreePlugin
-from plugin.mixins import MachineDriverMixin
+from plugin.mixins import MachineDriverMixin, UserInterfaceMixin
 
 from .driver import FicheroD11Driver
 
@@ -18,7 +19,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger('inventree_fichero')
 
 
-class FicheroD11Plugin(MachineDriverMixin, InvenTreePlugin):
+class FicheroD11Plugin(MachineDriverMixin, UserInterfaceMixin, InvenTreePlugin):
     """
     Main plugin class for Fichero D11 Bluetooth label printer integration.
     
@@ -31,7 +32,7 @@ class FicheroD11Plugin(MachineDriverMixin, InvenTreePlugin):
     TITLE = 'Fichero D11 Bluetooth Label Printer'
     DESCRIPTION = 'Print inventory labels directly to Fichero D11s thermal printer over Bluetooth'
     
-    VERSION = '1.0.3'
+    VERSION = '1.0.4'
     AUTHOR = 'InvenTree Community'
     
     # Minimum InvenTree version required
@@ -43,6 +44,22 @@ class FicheroD11Plugin(MachineDriverMixin, InvenTreePlugin):
     # Register the driver
     def get_machine_drivers(self):
         return [FicheroD11Driver]
+
+    def get_ui_primary_actions(self, request, context, **kwargs):
+        """Offer browser printing only through the local companion."""
+        if request.headers.get('X-Fichero-Companion') != '1':
+            return []
+        model = (context or {}).get('target_model')
+        item_id = (context or {}).get('target_id')
+        if model not in ('part', 'stockitem') or not re.fullmatch(r'[1-9][0-9]{0,18}', str(item_id)):
+            return []
+        return [{
+            'key': 'fichero-browser-print',
+            'title': 'Print with browser',
+            'icon': 'mdi:printer',
+            'source': '/__fichero__/action.js:openPrinter',
+            'context': {'model': model, 'item_id': int(item_id)},
+        }]
 
     def setup(self):
         """Setup hook - runs when plugin is loaded."""

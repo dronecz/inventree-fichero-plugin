@@ -12,7 +12,7 @@ with open("README.md", "r", encoding="utf-8") as fh:
 
 setup(
     name="inventree-fichero-plugin",
-    version="1.0.3",
+    version="1.0.4",
     author="Miroslav Zuzelka",
     author_email='info@czechmaker.com',
     description="Fichero D11 Bluetooth label printer plugin for InvenTree",

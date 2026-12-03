@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fichero Web Bluetooth test</title>
+  <style>
+    body { font: 16px system-ui, sans-serif; max-width: 42rem; margin: 2rem auto; padding: 0 1rem; }
+    button { font: inherit; padding: .6rem 1rem; }
+    canvas { border: 1px solid #999; image-rendering: pixelated; width: 192px; height: 480px; }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <h1>Fichero Web Bluetooth test</h1>
+  <p>Select a single-label PDF exported from InvenTree, or print the sample.
+    Turn on the printer and disconnect it from other computers before starting.</p>
+  <p><label for="pdf">InvenTree label PDF:</label>
+    <input id="pdf" type="file" accept=".pdf,application/pdf"></p>
+  <p id="preview-label">Sample label</p>
+  <canvas id="label" width="96" height="240" aria-label="Sample label preview"></canvas>
+  <p><button id="print" type="button">Select printer and print label</button></p>
+  <pre id="status" role="status" aria-live="polite"></pre>
+  <script src="fichero.js"></script>
+  <script src="pdf-render.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

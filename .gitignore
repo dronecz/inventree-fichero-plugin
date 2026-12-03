@@ -131,6 +131,7 @@ dmypy.json
 .DS_Store
 
 # Project specific
+/browser-test/node_modules/
 *.bak
 temp/
 tmp/

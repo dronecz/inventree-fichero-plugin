@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Print InvenTree label with Fichero</title>
+  <style>
+    body { font: 16px system-ui, sans-serif; max-width: 42rem; margin: 2rem auto; padding: 0 1rem; }
+    button, select { font: inherit; padding: .5rem; }
+    canvas { border: 1px solid #999; image-rendering: pixelated; width: 192px; }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <h1>Print InvenTree label</h1>
+  <p id="item"></p>
+  <p><label for="template">Label template:</label> <select id="template" disabled></select></p>
+  <p><button id="prepare" type="button" disabled>Prepare label</button></p>
+  <canvas id="label" width="96" height="240" aria-label="Label preview"></canvas>
+  <p><button id="print" type="button" disabled>Select printer and print</button></p>
+  <pre id="status" role="status" aria-live="polite"></pre>
+  <p><a id="back" href="/web/">Back to InvenTree</a></p>
+  <script src="/__fichero__/fichero.js"></script>
+  <script src="/__fichero__/pdf-render.js"></script>
+  <script src="/__fichero__/inventree-api.js"></script>
+  <script src="/__fichero__/direct.js"></script>
+</body>
+</html>

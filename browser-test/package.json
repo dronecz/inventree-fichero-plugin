@@ -1,0 +1,10 @@
+{
+  "name": "fichero-browser-test",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Local Fichero Web Bluetooth label test",
+  "dependencies": {
+    "http-proxy": "1.18.1",
+    "pdfjs-dist": "6.5.438"
+  }
+}

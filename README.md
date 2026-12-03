@@ -72,6 +72,13 @@ small test label first, with the printer nearby and powered on.
 For machine setup, tested Part and Stock Item barcode templates, and template
 customization, see the [setup guide](docs/fichero-setup.md).
 
+For an experimental Windows Chrome Bluetooth connection test, see the
+[browser test](browser-test/README.md). It can print a sample or a single
+exported InvenTree PDF from localhost. A short Part barcode was printed and
+scanned successfully; test other labels and longer barcodes before batch use.
+An experimental localhost companion adds a direct Part/Stock Item printing
+action; it still needs testing against a live InvenTree installation.
+
 ## Tests
 
 ```text

@@ -27,6 +27,9 @@ def inventree_api_stubs(monkeypatch):
     class MachineDriverMixin:
         pass
 
+    class UserInterfaceMixin:
+        pass
+
     machine = types.ModuleType("machine")
     machine.__path__ = []
     machine_types = types.ModuleType("machine.machine_types")
@@ -38,6 +41,7 @@ def inventree_api_stubs(monkeypatch):
     plugin.InvenTreePlugin = InvenTreePlugin
     mixins = types.ModuleType("plugin.mixins")
     mixins.MachineDriverMixin = MachineDriverMixin
+    mixins.UserInterfaceMixin = UserInterfaceMixin
     for name, module in (
         ("machine", machine),
         ("machine.machine_types", machine_types),
