@@ -3,8 +3,8 @@
 Experimental BLE label-printer driver, based on the
 [Fichero D11s protocol](https://github.com/0xMH/fichero-printer/blob/main/docs/PROTOCOL.md).
 BLE status and a test label have been verified with a Fichero D11s from Windows.
-The plugin has not yet been verified in a running InvenTree server; do not use
-it for production labels until the complete integration has been tested.
+On a Raspberry Pi with BlueZ 5.66, a worker status query and test labels through
+InvenTree 1.7.2 have also been verified. The integration remains experimental.
 
 ## Requirements
 
@@ -33,8 +33,8 @@ reconnecting; it refuses to remove paired, bonded, trusted, connected or
 unknown entries. Saved properties of that device may be lost when its entry is
 removed. If an LE connection times out before BlueZ replies, it may still
 complete after cleanup; check the device's connection state if that happens.
-The LE fallback and a status query have been verified on a Raspberry Pi with
-BlueZ 5.66; InvenTree label printing has not yet been verified.
+The LE fallback, status query and InvenTree label printing have been verified
+on a Raspberry Pi with BlueZ 5.66.
 
 ## Installation from GitHub
 
@@ -51,7 +51,11 @@ Follow the [InvenTree plugin installation guide](https://docs.inventree.org/en/s
 Enable plugin support, enable the plugin in the admin UI, and ensure the web
 server and background worker load the same plugin version. When dependencies
 change, restart both processes. For Docker, configure plugin installation to
-persist across container recreation.
+persist across container recreation. Enable **Check Plugins on Startup** and
+ensure the shared plugin file references the desired revision. Pinning the Git
+commit in that file also changes the file when updating revisions. Containers
+may have separate Python installations, so verify the installed version in both
+the server and worker; a web-interface update alone may not update the worker.
 
 ## Configuration and use
 
@@ -64,6 +68,9 @@ disconnects after each print job.
 Create an InvenTree label template and use the label printing interface to send
 it to the machine. The image is resized to the 96-pixel printhead width. Try a
 small test label first, with the printer nearby and powered on.
+
+For machine setup, tested Part and Stock Item barcode templates, and template
+customization, see the [setup guide](docs/fichero-setup.md).
 
 ## Tests
 

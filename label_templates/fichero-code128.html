@@ -1,0 +1,37 @@
+{% load barcode %}
+<!doctype html>
+<html>
+<head>
+  <style>
+    @page { size: 12mm 30mm; margin: 0; }
+    body { margin: 0; font-family: sans-serif; }
+    .label {
+      position: absolute;
+      left: 12mm;
+      top: 0;
+      width: 30mm;
+      height: 12mm;
+      transform-origin: top left;
+      transform: rotate(90deg);
+    }
+    .name, .code {
+      position: absolute;
+      left: 1mm;
+      width: 28mm;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .name { top: 0.3mm; font-size: 6pt; font-weight: bold; }
+    .barcode { position: absolute; left: 1mm; top: 3mm; height: 6mm; max-width: 28mm; }
+    .code { top: 9.5mm; font-size: 5pt; }
+  </style>
+</head>
+<body>
+  <div class="label">
+    <div class="name">{{ part.full_name }}</div>
+    <img class="barcode" alt="Code 128" src="{% barcode qr_data barcode_class='code128' module_width=0.125 module_height=6 quiet_zone=1.25 dpi=609 margin_top=0 margin_bottom=0 write_text=0 %}">
+    <div class="code">{{ qr_data }}</div>
+  </div>
+</body>
+</html>
